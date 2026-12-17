@@ -78,7 +78,12 @@ export async function requestPasswordReset(emailInput: string): Promise<{ devCod
     }),
   ])
 
-  await sendMail({ to: user.email, ...passwordResetEmail(code) })
+  // Ném tiếp thì chỉ email CÓ tài khoản mới nhận 500, tức là lộ ai đã đăng ký.
+  try {
+    await sendMail({ to: user.email, ...passwordResetEmail(code) })
+  } catch (error) {
+    logger.error('Gửi mã đặt lại mật khẩu thất bại', { userId: user.id, error: String(error) })
+  }
 
   if (!isProduction) {
     logger.info('Mã đặt lại mật khẩu (chỉ hiện ngoài production)', { email: user.email, code })

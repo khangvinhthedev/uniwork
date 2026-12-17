@@ -430,6 +430,17 @@ export async function getStudentApplication(
   )
 }
 
+/**
+ * Trạng thái vừa đọc nằm trong `where` của câu ghi. Người khác đổi đơn giữa lúc
+ * đọc và lúc ghi thì không hàng nào khớp (P2025) — báo 409 thay vì ghi đè.
+ */
+function donVuaDoi(loi: unknown): never {
+  if (loi instanceof Prisma.PrismaClientKnownRequestError && loi.code === 'P2025') {
+    throw conflict('Đơn vừa đổi trạng thái, tải lại trang rồi thử lại')
+  }
+  throw loi
+}
+
 export async function withdrawApplication(
   userId: string,
   applicationId: string,
@@ -460,11 +471,13 @@ export async function withdrawApplication(
   }
 
   const { application, event } = await prisma.$transaction(async (tx) => {
-    const updated = await tx.application.update({
-      where: { id: applicationId },
-      data: { status: 'WITHDRAWN', statusChangedAt: new Date() },
-      select: CHON_DON_SINH_VIEN_KIN,
-    })
+    const updated = await tx.application
+      .update({
+        where: { id: applicationId, status: current.status },
+        data: { status: 'WITHDRAWN', statusChangedAt: new Date() },
+        select: CHON_DON_SINH_VIEN_KIN,
+      })
+      .catch(donVuaDoi)
     const ev = await ghiSuKien(tx, {
       applicationId,
       status: 'WITHDRAWN',
@@ -715,7 +728,7 @@ export async function updateApplicationStatus(
 
   const { don, event } = await prisma.$transaction(async (tx) => {
     const capNhat = await tx.application.update({
-      where: { id: applicationId },
+      where: { id: applicationId, status: hienTai.status },
       data: { status: input.status, statusChangedAt: new Date() },
       select: {
         ...CHON_DON,
@@ -728,7 +741,7 @@ export async function updateApplicationStatus(
             : CHON_UNG_VIEN_KIN,
         },
       },
-    })
+    }).catch(donVuaDoi)
 
     const ev = await ghiSuKien(tx, {
       applicationId,

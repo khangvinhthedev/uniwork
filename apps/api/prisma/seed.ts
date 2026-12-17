@@ -379,6 +379,8 @@ interface DemoJob {
 }
 
 const d = (iso: string) => new Date(iso)
+// Hạn của tin còn mở tính từ lúc chạy seed, để dữ liệu demo không tự hết hạn.
+const sauNgay = (n: number) => new Date(Date.now() + n * 86_400_000)
 
 /**
  * Tám tin trải đủ bốn trạng thái, ba loại thời gian và ba cách tính lương.
@@ -410,7 +412,7 @@ const DEMO_JOBS: DemoJob[] = [
     scheduleType: ScheduleType.RECURRING,
     commitmentMonths: 3,
     minShiftsPerWeek: 3,
-    deadline: d('2026-09-30'),
+    deadline: sauNgay(30),
     status: JobStatus.OPEN,
     publishedAt: d('2026-08-10'),
     viewCount: 214,
@@ -442,7 +444,7 @@ const DEMO_JOBS: DemoJob[] = [
     scheduleType: ScheduleType.RECURRING,
     commitmentMonths: 2,
     minShiftsPerWeek: 2,
-    deadline: d('2026-09-15'),
+    deadline: sauNgay(21),
     status: JobStatus.OPEN,
     publishedAt: d('2026-08-12'),
     viewCount: 97,
@@ -480,7 +482,7 @@ const DEMO_JOBS: DemoJob[] = [
     scheduleType: ScheduleType.RECURRING,
     commitmentMonths: 6,
     minShiftsPerWeek: 2,
-    deadline: d('2026-09-20'),
+    deadline: sauNgay(25),
     status: JobStatus.OPEN,
     publishedAt: d('2026-08-11'),
     viewCount: 158,
@@ -510,7 +512,7 @@ const DEMO_JOBS: DemoJob[] = [
     scheduleType: ScheduleType.RECURRING,
     commitmentMonths: 4,
     minShiftsPerWeek: 2,
-    deadline: d('2026-08-25'),
+    deadline: sauNgay(14),
     status: JobStatus.OPEN,
     publishedAt: d('2026-08-08'),
     viewCount: 133,
@@ -538,9 +540,9 @@ const DEMO_JOBS: DemoJob[] = [
     salaryMax: 32_000,
     salaryUnit: SalaryUnit.HOUR,
     scheduleType: ScheduleType.SEASONAL,
-    startDate: d('2026-12-15'),
-    endDate: d('2027-01-20'),
-    deadline: d('2026-12-10'),
+    startDate: sauNgay(45),
+    endDate: sauNgay(80),
+    deadline: sauNgay(30),
     status: JobStatus.OPEN,
     publishedAt: d('2026-08-13'),
     viewCount: 61,
@@ -569,8 +571,8 @@ const DEMO_JOBS: DemoJob[] = [
     salaryMax: 350_000,
     salaryUnit: SalaryUnit.SHIFT,
     scheduleType: ScheduleType.ONE_TIME,
-    workDate: d('2026-09-05'),
-    deadline: d('2026-08-30'),
+    workDate: sauNgay(40),
+    deadline: sauNgay(30),
     // Nằm ở PENDING vì Sao Việt chưa được duyệt giấy tờ. Đây là tin dùng để thử
     // hàng đợi duyệt của admin, và để kiểm tra tin PENDING không lọt ra danh
     // sách công khai.
@@ -600,7 +602,7 @@ const DEMO_JOBS: DemoJob[] = [
     scheduleType: ScheduleType.RECURRING,
     commitmentMonths: 2,
     minShiftsPerWeek: 3,
-    deadline: d('2026-09-05'),
+    deadline: sauNgay(30),
     // Nháp: chưa gửi duyệt. Chỉ chủ tin thấy được.
     status: JobStatus.DRAFT,
     viewCount: 0,
@@ -665,7 +667,7 @@ const DEMO_JOBS: DemoJob[] = [
     salaryUnit: SalaryUnit.MONTH,
     scheduleType: ScheduleType.RECURRING,
     minShiftsPerWeek: 2,
-    deadline: d('2026-10-15'),
+    deadline: sauNgay(45),
     status: JobStatus.OPEN,
     publishedAt: d('2026-08-14'),
     viewCount: 45,
