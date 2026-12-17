@@ -183,6 +183,11 @@ function ApplicationCard({ application }: { application: StudentApplicationItem 
               dụng nhận được thông báo. Bạn không nộp lại tin này được nữa.
             </DialogDescription>
           </DialogHeader>
+          {withdraw.isError && (
+            <p role="alert" className="text-sm text-red-600">
+              {withdraw.error instanceof Error ? withdraw.error.message : 'Không rút được đơn'}
+            </p>
+          )}
           <DialogFooter>
             <Button
               variant="outline"

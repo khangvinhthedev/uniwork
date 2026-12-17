@@ -4,6 +4,7 @@ import { createApp } from '../../app.js'
 import { prisma } from '../../lib/prisma.js'
 import { resetRateLimits } from '../../middlewares/rate-limit.js'
 import { hashOtp } from './otp.service.js'
+import { sendMail } from '../../lib/mailer.js'
 
 vi.mock('../../lib/prisma.js', () => ({
   prisma: {
@@ -88,6 +89,19 @@ describe('POST /api/auth/quen-mat-khau', () => {
     expect(khongCo.body.data.message).toBe(coThat.body.data.message)
     // Và tuyệt đối không gửi mail cho địa chỉ không có tài khoản.
     expect(prisma.oneTimeToken.create).not.toHaveBeenCalled()
+  })
+
+  it('dịch vụ email hỏng: vẫn trả 200 như email không tồn tại, không lộ ai có tài khoản', async () => {
+    userFindUnique.mockResolvedValue(NGUOI_DUNG)
+    vi.mocked(sendMail).mockRejectedValueOnce(new Error('Brevo trả 401'))
+
+    const res = await request(createApp())
+      .post('/api/auth/quen-mat-khau')
+      .send({ email: NGUOI_DUNG.email })
+
+    expect(res.status).toBe(200)
+    expect(res.body.data.message).toMatch(/Nếu email này có tài khoản/)
+    expect(sendMail).toHaveBeenCalledOnce()
   })
 
   it('tài khoản bị khoá thì không gửi mã', async () => {

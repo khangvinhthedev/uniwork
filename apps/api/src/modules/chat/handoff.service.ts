@@ -1,10 +1,13 @@
 import type { Role } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
+import { conHanNop } from '../../lib/han-nop.js'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js'
 import { createNotification } from '../notifications/notifications.service.js'
 import { phongHopThuNTD, quyenTruyCapPhien } from './chat.access.js'
+import { daChan } from './chan-ntd.service.js'
 import {
   ghiTinHeThong,
+  khoaLuongNTD,
   moLuongNTD,
   phatTinMoi,
   phatTrangThai,
@@ -33,6 +36,13 @@ import { phatToiPhong } from './phat-su-kien.js'
 /* ============================================================== dùng chung -- */
 
 const KHONG_THAY_TIN = 'Không tìm thấy tin tuyển dụng, hoặc tin đã đóng'
+
+/*
+ * Câu cho nhà tuyển dụng khi sinh viên đã chặn họ. Không nói chữ "chặn": nói
+ * đủ để họ hiểu vì sao nút không ăn, không hơn — cùng tinh thần với việc
+ * không báo cho họ lúc bị chặn.
+ */
+const UNG_VIEN_KHONG_NHAN_TIN = 'Ứng viên này hiện không nhận tin nhắn từ bạn.'
 
 export interface KetQuaChuyen {
   sessionId: string
@@ -91,7 +101,8 @@ async function phienCuaChu(userId: string, sessionId: string) {
  *   Tin đang MỞ   → ai cũng hỏi được, CHƯA cần nộp đơn. Đây là việc chính của
  *                   nút này: hỏi ca, hỏi lương trước khi quyết định nộp — và
  *                   là thứ thẻ đề nghị của trợ lý mở ra [03, nhóm câu hỏi 2].
- *   Tin đã ĐÓNG   → chỉ người đã nộp đơn (chưa rút): không còn gì để hỏi
+ *   Tin đã ĐÓNG   → (kể cả QUÁ HẠN NỘP mà vẫn `OPEN`)
+ *                   chỉ người đã nộp đơn (chưa rút): không còn gì để hỏi
  *                   "trước khi ứng tuyển", nhưng trao đổi về đơn đã nộp phải
  *                   tiếp tục được (kế hoạch chat SV–NTD, mục 1).
  *   Tin bị GỠ     → không ai mở được, kể cả người đã nộp đơn: tin vi phạm
@@ -112,6 +123,7 @@ export async function chuyenNhaTuyenDung(
       id: true,
       title: true,
       status: true,
+      deadline: true,
       goBoiAdminId: true,
       employerProfileId: true,
       employerProfile: { select: { userId: true, verifiedAt: true, companyName: true } },
@@ -133,7 +145,13 @@ export async function chuyenNhaTuyenDung(
   })
   if (!hoSo) throw notFound('Chưa có hồ sơ sinh viên')
 
-  if (tin.status !== 'OPEN') {
+  /*
+   * Quá hạn nộp cũng là "đã đóng": không nhận hồ sơ nữa thì không còn gì để hỏi
+   * trước khi ứng tuyển. Tin vẫn `OPEN` vì không có gì tự đóng nó — xem
+   * `lib/han-nop.ts`.
+   */
+  const conNhanDon = tin.status === 'OPEN' && conHanNop(tin.deadline)
+  if (!conNhanDon) {
     const don = await prisma.application.findUnique({
       where: { jobId_studentProfileId: { jobId: tin.id, studentProfileId: hoSo.id } },
       select: { status: true },
@@ -141,6 +159,27 @@ export async function chuyenNhaTuyenDung(
     // Cùng 404 với "không có tin": người chưa nộp đơn không cần biết tin
     // đóng hay chưa từng có — với họ, nó không còn để hỏi nữa.
     if (!don || don.status === 'WITHDRAWN') throw notFound(KHONG_THAY_TIN)
+  }
+
+  /*
+   * Đã chặn nơi này thì phải bỏ chặn trước — không tự bỏ hộ, xem
+   * `chan-ntd.service.ts`. Kèm id luồng: giao diện hiện nút "Mở hội thoại",
+   * và nút "Bỏ chặn" nằm ngay trong luồng đó.
+   */
+  if (await daChan(prisma, userId, tin.employerProfileId)) {
+    const cu = await prisma.chatSession.findUnique({
+      where: {
+        ownerUserId_clientSessionId: {
+          ownerUserId: userId,
+          clientSessionId: khoaLuongNTD(tin.employerProfileId),
+        },
+      },
+      select: { id: true },
+    })
+    throw conflict(
+      'Bạn đã chặn nhà tuyển dụng này. Bỏ chặn trong cuộc trò chuyện với họ để trao đổi lại.',
+      cu ? { sessionId: [cu.id] } : undefined,
+    )
   }
 
   const luong = await moLuongNTD({
@@ -200,7 +239,7 @@ export async function chuyenNhaTuyenDung(
       type: 'CHAT_HANDOFF_REQUESTED',
       title: 'Có sinh viên muốn trao đổi',
       body: `Một sinh viên đang chờ bạn trả lời về tin “${tin.title}”.`,
-      link: `/ntd/hoi-thoai`,
+      link: `/ntd/hoi-thoai?phien=${sessionId}`,
     })
 
     return tinMo
@@ -380,6 +419,12 @@ export async function ntdChuDongTraoDoi(
   }
 
   const ownerUserId = don.studentProfile.userId
+
+  /* Kiểm sớm: chưa có luồng thì đừng tạo ra một luồng chỉ để từ chối. */
+  if (await daChan(prisma, ownerUserId, don.job.employerProfileId)) {
+    throw forbidden(UNG_VIEN_KHONG_NHAN_TIN)
+  }
+
   const luong = await moLuongNTD({
     userId: ownerUserId,
     studentProfileId: don.studentProfileId,
@@ -406,6 +451,17 @@ export async function ntdChuDongTraoDoi(
      * không có gì để ghi — không phải lỗi.
      */
     if (doi.count === 0) return null
+
+    /*
+     * Kiểm LẠI, trong transaction, SAU câu UPDATE. Lần kiểm sớm ở trên có khe:
+     * sinh viên bấm chặn đúng lúc này. Câu UPDATE đã khoá hàng luồng, nên giao
+     * dịch chặn (cũng UPDATE hàng đó để đóng luồng) hoặc đã commit — và lần
+     * đọc này thấy nó — hoặc phải chờ ta xong rồi mới đóng luồng lại. Không có
+     * thứ tự nào để luồng mở với một người đã chặn.
+     */
+    if (await daChan(tx, ownerUserId, don.job.employerProfileId)) {
+      throw forbidden(UNG_VIEN_KHONG_NHAN_TIN)
+    }
 
     const than = loiNhan.trim() === '' ? 'Nhà tuyển dụng muốn trao đổi với bạn.' : loiNhan.trim()
     const tinMo = await ghiTinHeThong(tx, sessionId, `${than}\n(Về đơn ứng tuyển tin: ${don.job.title})`)
